@@ -1,0 +1,54 @@
+name: Build UpStarMC Android Native Libraries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-native-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reassemble project archive
+        run: |
+          set -euo pipefail
+          cat upstarmc-source.part1 upstarmc-source.part2 > project.zip
+          unzip -q project.zip -d project
+          test -d project/upstarmc112
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build git wget curl unzip zip python3 autoconf automake libtool pkg-config
+
+      - name: Install Android NDK r28c
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK_ROOT/ndk"
+          wget -q -O "$RUNNER_TEMP/android-ndk-r28c-linux.zip" https://dl.google.com/android/repository/android-ndk-r28c-linux.zip
+          unzip -q "$RUNNER_TEMP/android-ndk-r28c-linux.zip" -d "$SDK_ROOT/ndk"
+          mv "$SDK_ROOT/ndk/android-ndk-r28c" "$SDK_ROOT/ndk/28.2.13676358"
+          echo "ANDROID_NDK=$SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build native backend
+        working-directory: project/upstarmc112
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build_native_backend.sh
+          ./tools/build_native_backend.sh
+
+      - name: Upload native build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstarmc-native-backend-arm64-v8a
+          path: project/upstarmc112/build/upstarmc-android-native-backend-arm64-v8a.zip
+          if-no-files-found: error
+          retention-days: 14
